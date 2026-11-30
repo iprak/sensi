@@ -51,7 +51,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SensiConfigEntry):
     try:
         config = await get_stored_config(hass, entry)
         connector = aiohttp.TCPConnector(force_close=True, ssl=get_default_context())
-        client = SensiClient(hass, config, connector)
+        client = SensiClient(hass, config, connector, entry)
         await client.wait_for_devices()
 
         entry.runtime_data = SensiUpdateCoordinator(hass, client, entry)

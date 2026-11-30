@@ -137,43 +137,20 @@ async def get_stored_config(
 
 
 async def refresh_access_token(
-    hass: HomeAssistant, refresh_token: str | None = None
+    hass: HomeAssistant, refresh_token: str
 ) -> AuthenticationConfig:
-    """Obtain new access_token and refresh_token for the given/stored refresh_token.
+    """Generate authentication configuration with new tokens for the given refresh_token.
 
     This can raise SensiConnectionError, AuthenticationError.
     """
 
-    store = storage.Store[dict[str, Any]](hass, STORAGE_VERSION, STORAGE_KEY)
-    persistent_data = await store.async_load()
-    if persistent_data is None:
-        persistent_data = {}
-
-    # Data can be missing in older installations, use get()
-    if refresh_token is None:
-        refresh_token = persistent_data.get(KEY_REFRESH_TOKEN)
-        LOGGER.debug("Using stored refresh_token %s", refresh_token)
-    else:
-        LOGGER.debug("Using supplied refresh_token %s", refresh_token)
-
-    if refresh_token is None:
-        raise AuthenticationError("Stored config is missing refresh_token")
-
     result = await _get_new_tokens(hass, refresh_token)
 
-    persistent_data[KEY_ACCESS_TOKEN] = result[KEY_ACCESS_TOKEN]
-    persistent_data[KEY_REFRESH_TOKEN] = result[KEY_REFRESH_TOKEN]
-    persistent_data[KEY_EXPIRES_AT] = result[KEY_EXPIRES_AT]
-    persistent_data[KEY_USER_ID] = result[KEY_USER_ID]
-
-    # Only dict or simple values can be saved into store
-    await store.async_save(persistent_data)
-
     return AuthenticationConfig(
-        user_id=persistent_data[KEY_USER_ID],
-        access_token=persistent_data[KEY_ACCESS_TOKEN],
-        expires_at=persistent_data[KEY_EXPIRES_AT],
-        refresh_token=persistent_data[KEY_REFRESH_TOKEN],
+        user_id=result[KEY_USER_ID],
+        access_token=result[KEY_ACCESS_TOKEN],
+        expires_at=result[KEY_EXPIRES_AT],
+        refresh_token=result[KEY_REFRESH_TOKEN],
     )
 
 
