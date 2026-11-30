@@ -49,7 +49,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SensiConfigEntry):
     hass.data.setdefault(SENSI_DOMAIN, {})
 
     try:
-        config = await get_stored_config(hass)
+        config = await get_stored_config(hass, entry)
         connector = aiohttp.TCPConnector(force_close=True, ssl=get_default_context())
         client = SensiClient(hass, config, connector)
         await client.wait_for_devices()

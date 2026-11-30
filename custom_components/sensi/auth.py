@@ -7,12 +7,13 @@ from typing import Any, Final
 
 import aiohttp
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import aiohttp_client, storage
 
-from .const import LOGGER, STORAGE_KEY, STORAGE_VERSION
+from .const import LOGGER, SENSI_AUTH_RESPONSE, STORAGE_KEY, STORAGE_VERSION
 from .data import AuthenticationConfig
-from .utils import to_int
+from .utils import build_data_for_entry, to_int
 
 DEFAULT_TIMEOUT = 10
 
@@ -99,24 +100,40 @@ async def _get_new_tokens(hass: HomeAssistant, refresh_token: str) -> any:
     return result
 
 
-async def get_stored_config(hass: HomeAssistant) -> AuthenticationConfig:
-    """Retrieve stored configuration. This will throw AuthenticationError for missing data."""
+async def get_stored_config(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> AuthenticationConfig:
+    """Retrieve the stored configuration. Migrate the old file based configuration to ConfigEntry. This will throw AuthenticationError for missing data."""
+
+    user_input = entry.data
 
     store = storage.Store[dict[str, Any]](hass, STORAGE_VERSION, STORAGE_KEY)
     persistent_data = await store.async_load()
-    if persistent_data is None:
-        persistent_data = {}
 
-    refresh_token = persistent_data.get(KEY_REFRESH_TOKEN)
-    if refresh_token is None:
-        raise AuthenticationError("Stored config is missing refresh_token")
+    if persistent_data is not None:
+        refresh_token = persistent_data.get(KEY_REFRESH_TOKEN)
+        if refresh_token is None:
+            raise AuthenticationError("Stored config is missing refresh_token")
 
-    return AuthenticationConfig(
-        user_id=persistent_data.get(KEY_USER_ID),
-        access_token=persistent_data.get(KEY_ACCESS_TOKEN),
-        expires_at=persistent_data.get(KEY_EXPIRES_AT),
-        refresh_token=refresh_token,
-    )
+        auth_config = AuthenticationConfig(
+            user_id=persistent_data.get(KEY_USER_ID),
+            access_token=persistent_data.get(KEY_ACCESS_TOKEN),
+            expires_at=persistent_data.get(KEY_EXPIRES_AT),
+            refresh_token=refresh_token,
+        )
+
+        LOGGER.info("Migrating stored config %s", auth_config)
+
+        hass.config_entries.async_update_entry(
+            entry,
+            data=build_data_for_entry(user_input, auth_config),
+        )
+
+        await store.async_remove()
+        return auth_config
+
+    auth_response_data = user_input.get(SENSI_AUTH_RESPONSE)
+    return AuthenticationConfig(**auth_response_data)
 
 
 async def refresh_access_token(
