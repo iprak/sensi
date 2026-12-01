@@ -1,10 +1,11 @@
 """Tests for Sensi config flow."""
 
+from dataclasses import asdict
 from unittest.mock import AsyncMock, Mock, patch
 
+import probatio
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
-import voluptuous as vol
 
 from custom_components.sensi.auth import (
     AuthenticationConfig,
@@ -16,7 +17,12 @@ from custom_components.sensi.config_flow import (
     LoginResponse,
     SensiFlowHandler,
 )
-from custom_components.sensi.const import CONFIG_REFRESH_TOKEN, SENSI_DOMAIN, SENSI_NAME
+from custom_components.sensi.const import (
+    CONFIG_REFRESH_TOKEN,
+    SENSI_AUTH_RESPONSE,
+    SENSI_DOMAIN,
+    SENSI_NAME,
+)
 from homeassistant.core import HomeAssistant
 
 
@@ -69,7 +75,7 @@ class TestAuthDataSchema:
 
     def test_auth_schema_missing_refresh_token(self):
         """Test AUTH_DATA_SCHEMA with missing refresh token."""
-        with pytest.raises(vol.MultipleInvalid):
+        with pytest.raises(probatio.MultipleInvalid):
             AUTH_DATA_SCHEMA({})
 
     def test_auth_schema_extra_fields_ignored(self):
@@ -79,7 +85,7 @@ class TestAuthDataSchema:
             "extra_field": "extra_value",
         }
         # Schema should reject extra fields by default
-        with pytest.raises(vol.MultipleInvalid):
+        with pytest.raises(probatio.MultipleInvalid):
             AUTH_DATA_SCHEMA(data)
 
 
@@ -206,7 +212,10 @@ class TestSensiFlowHandler:
             mock_login.assert_called_once()
             mock_unique_id.assert_called_once_with("user123")
             mock_abort.assert_called_once()
-            mock_create.assert_called_once_with(title=SENSI_NAME, data=user_input)
+            mock_create.assert_called_once_with(
+                title=SENSI_NAME,
+                data={**user_input, SENSI_AUTH_RESPONSE: asdict(new_config)},
+            )
 
     @pytest.mark.asyncio
     async def test_async_step_user_login_failure(self, hass: HomeAssistant):

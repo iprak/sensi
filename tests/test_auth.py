@@ -153,7 +153,7 @@ async def test_refresh_access_token(
     ):
         result = await refresh_access_token(hass, refresh_token)
 
-        mock_async_save.assert_called_once_with(expected_persistent_data)
+        mock_async_save.assert_not_called()
         assert result is not None
 
 
