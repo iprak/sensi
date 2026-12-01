@@ -46,8 +46,6 @@ def send_notification(
 async def async_setup_entry(hass: HomeAssistant, entry: SensiConfigEntry):
     """Set up the Sensi component."""
 
-    hass.data.setdefault(SENSI_DOMAIN, {})
-
     try:
         config = await get_stored_config(hass, entry)
         connector = aiohttp.TCPConnector(force_close=True, ssl=get_default_context())
