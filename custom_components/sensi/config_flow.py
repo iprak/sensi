@@ -16,6 +16,7 @@ from .auth import (
     refresh_access_token,
 )
 from .const import CONFIG_REFRESH_TOKEN, LOGGER, SENSI_DOMAIN, SENSI_NAME
+from .utils import build_data_for_entry
 
 AUTH_DATA_SCHEMA = probatio.Schema(
     {
@@ -41,10 +42,11 @@ class SensiFlowHandler(config_entries.ConfigFlow, domain=SENSI_DOMAIN):
         """Start a config flow."""
         self._reauth_unique_id = None
 
-    async def _try_login(self, config: AuthenticationConfig) -> LoginResponse:
+    async def _try_login(self, refresh_token: str) -> LoginResponse:
         """Try login with supplied credentials."""
+
         try:
-            new_config = await refresh_access_token(self.hass, config.refresh_token)
+            new_config = await refresh_access_token(self.hass, refresh_token)
         except SensiConnectionError:
             return LoginResponse(errors={"base": "cannot_connect"}, config=None)
         except AuthenticationError:
@@ -62,15 +64,16 @@ class SensiFlowHandler(config_entries.ConfigFlow, domain=SENSI_DOMAIN):
 
         errors: dict[str, str] = {}
         if user_input is not None:
-            config = AuthenticationConfig(
-                refresh_token=user_input[CONFIG_REFRESH_TOKEN],
-            )
-            result = await self._try_login(config)
+            result = await self._try_login(user_input[CONFIG_REFRESH_TOKEN])
             if not result.errors:
                 # Use the user_id obtained via login as the  unique_id
                 await self.async_set_unique_id(result.config.user_id)
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(title=SENSI_NAME, data=user_input)
+
+                return self.async_create_entry(
+                    title=SENSI_NAME,
+                    data=build_data_for_entry(user_input, result.config),
+                )
 
             errors = result.errors
 
@@ -91,17 +94,11 @@ class SensiFlowHandler(config_entries.ConfigFlow, domain=SENSI_DOMAIN):
         errors: dict[str, str] = {}
         existing_entry = await self.async_set_unique_id(self._reauth_unique_id)
         if user_input is not None:
-            config = AuthenticationConfig(
-                refresh_token=user_input[CONFIG_REFRESH_TOKEN],
-            )
-            result = await self._try_login(config)
+            result = await self._try_login(user_input[CONFIG_REFRESH_TOKEN])
             if not result.errors:
                 self.hass.config_entries.async_update_entry(
                     existing_entry,
-                    data={
-                        **existing_entry.data,
-                        CONFIG_REFRESH_TOKEN: user_input[CONFIG_REFRESH_TOKEN],
-                    },
+                    data=build_data_for_entry(existing_entry.data, result.config),
                 )
                 await self.hass.config_entries.async_reload(existing_entry.entry_id)
                 return self.async_abort(reason="reauth_successful")

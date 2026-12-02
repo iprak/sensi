@@ -1,9 +1,9 @@
 """Tests for Sensi."""
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
-
+from custom_components.sensi import _purge_deleted_devices
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -96,14 +96,11 @@ async def test_init_success(
         assert mock_entry.state is ConfigEntryState.LOADED
 
 
-async def test_init_removes_unused_devices(
-    hass: HomeAssistant, mock_coordinator, mock_auth_data
-) -> None:
-    """Test unused devices are removed after setup."""
+def test_init_removes_unused_devices(hass: HomeAssistant, mock_coordinator) -> None:
+    """Test unused devices are removed by the purge helper."""
 
     mock_entry = mock_coordinator.config_entry
     device_registry = dr.async_get(hass)
-    entity_registry = er.async_get(hass)
 
     unused_device = device_registry.async_get_or_create(
         config_entry_id=mock_entry.entry_id,
@@ -113,32 +110,22 @@ async def test_init_removes_unused_devices(
         config_entry_id=mock_entry.entry_id,
         identifiers={("sensi", "used")},
     )
-    entity_registry.async_get_or_create(
-        "sensor",
-        "sensi",
-        "used_device_entity",
-        config_entry=mock_entry,
-        device_id=used_device.id,
-    )
 
-    with (
-        patch("custom_components.sensi.client.SensiClient.wait_for_devices"),
-        patch(
-            "homeassistant.helpers.storage.Store.async_load",
-            return_value=mock_auth_data,
-        ),
+    with patch.object(
+        mock_coordinator,
+        "get_devices",
+        return_value=[SimpleNamespace(identifier="used")],
     ):
-        await hass.config_entries.async_setup(mock_entry.entry_id)
-        await hass.async_block_till_done()
+        _purge_deleted_devices(hass, mock_entry, mock_coordinator)
 
     assert device_registry.async_get(unused_device.id) is None
     assert device_registry.async_get(used_device.id) is not None
 
 
-async def test_init_keeps_devices_with_entities(
-    hass: HomeAssistant, mock_coordinator, mock_auth_data
+def test_init_keeps_devices_with_entities(
+    hass: HomeAssistant, mock_coordinator
 ) -> None:
-    """Test devices with entities are not removed during setup cleanup."""
+    """Test stale devices are removed with their associated entities."""
 
     mock_entry = mock_coordinator.config_entry
     device_registry = dr.async_get(hass)
@@ -148,7 +135,7 @@ async def test_init_keeps_devices_with_entities(
         config_entry_id=mock_entry.entry_id,
         identifiers={("sensi", "with_entity")},
     )
-    entity_registry.async_get_or_create(
+    entity = entity_registry.async_get_or_create(
         "sensor",
         "sensi",
         "with_entity_sensor",
@@ -156,14 +143,8 @@ async def test_init_keeps_devices_with_entities(
         device_id=device.id,
     )
 
-    with (
-        patch("custom_components.sensi.client.SensiClient.wait_for_devices"),
-        patch(
-            "homeassistant.helpers.storage.Store.async_load",
-            return_value=mock_auth_data,
-        ),
-    ):
-        await hass.config_entries.async_setup(mock_entry.entry_id)
-        await hass.async_block_till_done()
+    with patch.object(mock_coordinator, "get_devices", return_value=[]):
+        _purge_deleted_devices(hass, mock_entry, mock_coordinator)
 
-    assert device_registry.async_get(device.id) is not None
+    assert device_registry.async_get(device.id) is None
+    assert entity_registry.async_get(entity.entity_id) is None

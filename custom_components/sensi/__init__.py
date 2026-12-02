@@ -7,7 +7,7 @@ import aiohttp
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import StateType
 from homeassistant.util.ssl import get_default_context
 
@@ -46,12 +46,10 @@ def send_notification(
 async def async_setup_entry(hass: HomeAssistant, entry: SensiConfigEntry):
     """Set up the Sensi component."""
 
-    hass.data.setdefault(SENSI_DOMAIN, {})
-
     try:
-        config = await get_stored_config(hass)
+        config = await get_stored_config(hass, entry)
         connector = aiohttp.TCPConnector(force_close=True, ssl=get_default_context())
-        client = SensiClient(hass, config, connector)
+        client = SensiClient(hass, config, connector, entry)
         await client.wait_for_devices()
 
         entry.runtime_data = SensiUpdateCoordinator(hass, client, entry)
@@ -71,21 +69,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: SensiConfigEntry):
             "Unable to authenticate. Sensi integration is not ready."
         ) from err
 
-    # Clean up unused device entries with no entities
-    device_registry = dr.async_get(hass)
-    entity_registry = er.async_get(hass)
-
-    device_entries = dr.async_entries_for_config_entry(
-        device_registry, config_entry_id=entry.entry_id
-    )
-    for dev in device_entries:
-        dev_entities = er.async_entries_for_device(
-            entity_registry, dev.id, include_disabled_entities=True
-        )
-        if not dev_entities:
-            device_registry.async_remove_device(dev.id)
+    _purge_deleted_devices(
+        hass, entry, entry.runtime_data
+    )  # Clean up unused device entries with no entities
 
     return True
+
+
+def _purge_deleted_devices(
+    hass: HomeAssistant,
+    entry: SensiConfigEntry,
+    coordinator: SensiUpdateCoordinator,
+) -> None:
+    """Purge deleted device entries."""
+
+    identifiers = {
+        (SENSI_DOMAIN, device.identifier) for device in coordinator.get_devices()
+    }
+    device_reg = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(device_reg, entry.entry_id):
+        if not set(device.identifiers) & identifiers:
+            LOGGER.info("Removing obsolete device entry `%s`", device.name)
+            device_reg.async_remove_device(device.id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SensiConfigEntry) -> bool:

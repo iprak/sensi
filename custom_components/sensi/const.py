@@ -21,6 +21,7 @@ FAN_CIRCULATE_DUTY_CYCLE_STEP: Final = 5
 
 STORAGE_VERSION: Final = 1
 STORAGE_KEY: Final = SENSI_DOMAIN
+SENSI_AUTH_RESPONSE: Final = "auth_response"
 
 # Using the same liits as the Sensi app.
 TEMPERATURE_UPPER_LIMIT: Final = 99

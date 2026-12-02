@@ -10,6 +10,7 @@ from typing import Self
 import aiohttp
 import socketio
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.util.enum import try_parse_enum
@@ -31,6 +32,7 @@ from .event import (
     SetTemperatureEventSuccess,
     SettingEventName,
 )
+from .utils import build_data_for_entry
 
 SOCKET_URL = "https://rt.sensiapi.io"
 PREPARE_DEVICES_TIMEOUT = 20
@@ -60,6 +62,7 @@ class SensiClient:
         hass: HomeAssistant,
         config: AuthenticationConfig,
         connector: aiohttp.TCPConnector,
+        config_entry: ConfigEntry,
     ) -> None:
         """Initialize the Sensi Client."""
 
@@ -68,7 +71,7 @@ class SensiClient:
         self._hass = hass
         self._config = config
         self._connector = connector
-
+        self._config_entry = config_entry
         self._event_queue = asyncio.Queue()
         self._futures: dict[tuple[str, str | None], list[asyncio.Future]] = {}
         self._emit_loop_task = None
@@ -141,9 +144,7 @@ class SensiClient:
                 )
 
         async def _wait_for_state_and_device_info() -> None:
-            """Wait for the initial `state` event so that we can iterate and issue
-            info and capabilities getter events.
-            """
+            """Wait for the initial `state` event so that we can iterate and issue info and capabilities getter events."""
 
             await self._wait_for_event("state", None, PREPARE_DEVICES_TIMEOUT)
             LOGGER.info("%d devices found", len(self._devices))
@@ -717,13 +718,19 @@ class SensiClient:
             self._reset_connection_state()
 
     async def try_refresh_access_token(self) -> None:
-        """Try refreshing the access token.
+        """Try refreshing the access token. The updated config is saved in the config entry.
 
         This can raise SensiConnectionError, AuthenticationError.
         """
         try:
             self._config = await refresh_access_token(
                 self._hass, self._config.refresh_token
+            )
+
+            entry = self._config_entry
+
+            self._hass.config_entries.async_update_entry(
+                entry, data=build_data_for_entry(entry.data, self._config)
             )
         except Exception as err:
             raise SensiConnectionError("Error refreshing tokens") from err
