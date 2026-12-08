@@ -43,7 +43,7 @@ async def _get_new_tokens(hass: HomeAssistant, refresh_token: str) -> any:
     """
 
     result = {}
-    LOGGER.debug("Getting access token using refresh_token=%s", refresh_token)
+    LOGGER.debug("Getting access token using refresh_token")
 
     post_data = {
         "client_id": CLIENT_ID2,
@@ -122,7 +122,7 @@ async def get_stored_config(
             refresh_token=refresh_token,
         )
 
-        LOGGER.info("Migrating stored config %s", auth_config)
+        LOGGER.info("Migrating stored config to ConfigEntry")
 
         hass.config_entries.async_update_entry(
             entry,
