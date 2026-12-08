@@ -1,7 +1,7 @@
 """Tests for Sensi client component."""
 
 from dataclasses import asdict
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -537,6 +537,43 @@ class TestSetters:
                 mock_async_invoke_setter.assert_not_called()
                 assert response.error is not None
                 assert "must be between" in response.error
+
+
+class TestAsyncDisconnect:
+    """Test Socket.IO client cleanup."""
+
+    async def test_connected_client_is_disconnected(self, mock_coordinator):
+        """A connected client is disconnected and cleared."""
+
+        client = mock_coordinator.client
+        sio = MagicMock()
+        sio.connected = True
+        sio.disconnect = AsyncMock()
+        sio.wait = AsyncMock()
+        client._sio = sio
+
+        await client._async_disconnect()
+
+        sio.disconnect.assert_awaited_once_with()
+        sio.wait.assert_awaited_once_with()
+        sio.shutdown.assert_not_called()
+        assert client._sio is None
+
+    async def test_disconnected_client_is_shut_down(self, mock_coordinator):
+        """A disconnected or reconnecting client is shut down and reset."""
+
+        client = mock_coordinator.client
+        sio = MagicMock()
+        sio.connected = False
+        sio.shutdown = AsyncMock()
+        sio.disconnect = AsyncMock()
+        client._sio = sio
+
+        await client._async_disconnect()
+
+        sio.shutdown.assert_awaited_once_with()
+        sio.disconnect.assert_awaited_once_with()
+        assert client._sio is None
 
 
 class TestWaitForDevices:
