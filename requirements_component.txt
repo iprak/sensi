@@ -1,2 +1,2 @@
 # Custom requirements
-python-socketio==5.18.1
+python-socketio==5.19.0
