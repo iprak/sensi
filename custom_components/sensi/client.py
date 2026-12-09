@@ -190,17 +190,22 @@ class SensiClient:
         update. With native reconnection disabled (see `_connect`) `wait()`
         returns promptly; the timeout is defense in depth.
         """
-        if not self._sio or not self._sio.connected:
+        if not self._sio:
             return
 
         LOGGER.info("Disconnecting")
+        sio, self._sio = self._sio, None
 
-        with contextlib.suppress(Exception):
-            await self._sio.disconnect()
-        with contextlib.suppress(asyncio.TimeoutError):
-            await asyncio.wait_for(self._sio.wait(), DISCONNECT_TIMEOUT)
-
-        self._sio = None
+        if sio.connected:
+            with contextlib.suppress(Exception):
+                await sio.disconnect()
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(sio.wait(), DISCONNECT_TIMEOUT)
+        else:
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(sio.shutdown(), DISCONNECT_TIMEOUT)
+            with contextlib.suppress(Exception):
+                await sio.disconnect()
 
     async def async_update_devices(self) -> list[SensiDevice]:
         """Update the thermostat devices.
